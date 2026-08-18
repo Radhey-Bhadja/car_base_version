@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>BMW M5 - Realistic Endless Drive</title>
+
+<style>
+*{
+    box-sizing:border-box;
+    margin:0;
+    padding:0;
+}
+
+html,body{
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#111;
+    font-family:Arial,Helvetica,sans-serif;
+}
+
+canvas{
+    display:block;
+}
+
+#hud{
+    position:fixed;
+    top:18px;
+    left:18px;
+    right:18px;
+    z-index:10;
+    display:flex;
+    justify-content:space-between;
+    pointer-events:none;
+    color:white;
+}
+
+.panel{
+    background:rgba(0,0,0,.42);
+    border:1px solid rgba(255,255,255,.15);
+    padding:14px 19px;
+    border-radius:14px;
+    backdrop-filter:blur(12px);
+    box-shadow:0 8px 25px rgba(0,0,0,.25);
+}
+
+.title{
+    font-size:25px;
+    font-weight:800;
+    letter-spacing:3px;
+}
+
+.subtitle{
+    font-size:11px;
+    color:#ccc;
+    letter-spacing:3px;
+    margin-top:4px;
+}
+
+.distance{
+    margin-top:10px;
+    font-size:13px;
+}
+
+.speed{
+    font-size:46px;
+    line-height:42px;
+    font-weight:800;
+    text-align:center;
+}
+
+.unit{
+    font-size:11px;
+    letter-spacing:2px;
+    color:#ddd;
+    text-align:center;
+    margin-top:5px;
+}
+
+#controls{
+    position:fixed;
+    bottom:20px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:10;
+    color:#fff;
+    background:rgba(0,0,0,.45);
+    border:1px solid rgba(255,255,255,.15);
+    padding:11px 18px;
+    border-radius:12px;
+    font-size:13px;
+    backdrop-filter:blur(10px);
+}
+
+#mobileControls{
+    display:none;
+    position:fixed;
+    bottom:18px;
+    left:0;
+    right:0;
+    z-index:20;
+    justify-content:space-between;
+    padding:0 20px;
+    pointer-events:none;
+}
+
+.touchGroup{
+    display:flex;
+    gap:12px;
+    pointer-events:auto;
+}
+
+.touch{
+    width:64px;
+    height:64px;
+    border-radius:50%;
+    border:1px solid rgba(255,255,255,.25);
+    background:rgba(0,0,0,.5);
+    color:white;
+    font-size:25px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    user-select:none;
+    -webkit-user-select:none;
+    backdrop-filter:blur(8px);
+}
+
+@media(max-width:700px){
+
+    #controls{
+        display:none;
+    }
+
+    #mobileControls{
+        display:flex;
+    }
+
+    .title{
+        font-size:17px;
+    }
+
+    .subtitle{
+        font-size:8px;
+    }
+
+    .speed{
+        font-size:30px;
+        line-height:30px;
+    }
+
+    .panel{
+        padding:10px 13px;
+    }
+
+    .distance{
+        font-size:11px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+
+    <div class="panel">
+        <div class="title">BMW M5</div>
+        <div class="subtitle">ENDLESS DRIVE</div>
+        <div class="distance">
+            DISTANCE:
+            <span id="distance">0.00</span> KM
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="speed">
+            <span id="speed">0</span>
+        </div>
+        <div class="unit">KM/H</div>
+    </div>
+
+</div>
+
+<div id="controls">
+    W / ↑ ACCELERATE &nbsp;&nbsp;
+    S / ↓ BRAKE &nbsp;&nbsp;
+    A / ← LEFT &nbsp;&nbsp;
+    D / → RIGHT
+</div>
+
+<div id="mobileControls">
+
+    <div class="touchGroup">
+        <div class="touch" id="leftBtn">←</div>
+        <div class="touch" id="rightBtn">→</div>
+    </div>
+
+    <div class="touchGroup">
+        <div class="touch" id="brakeBtn">↓</div>
+        <div class="touch" id="gasBtn">↑</div>
+    </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+
+/* =========================================================
+   BASIC THREE.JS SETUP
+========================================================= */
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x9b6f80);
+
+scene.fog = new THREE.FogExp2(
+    0x9b6f80,
+    0.0025
+);
+
+const camera = new THREE.PerspectiveCamera(
+    62,
+    innerWidth / innerHeight,
+    0.1,
+    700
+);
+
+camera.position.set(0,3.4,8.5);
+
+const renderer = new THREE.WebGLRenderer({
+    antialias:true,
+    powerPreference:"high-performance"
+});
+
+renderer.setSize(
+    innerWidth,
+    innerHeight
+);
+
+renderer.setPixelRatio(
+    Math.min(devicePixelRatio,1.7)
+);
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+document.body.appendChild(renderer.domElement);
+
+
+/* =========================================================
+   LIGHTING
+========================================================= */
+
+const hemi = new THREE.HemisphereLight(
+    0xffd8bd,
+    0x253d28,
+    1.45
+);
+
+scene.add(hemi);
+
+const sunLight = new THREE.DirectionalLight(
+    0xffc078,
+    2.0
+);
+
+sunLight.position.set(
+    -80,
+    120,
+    80
+);
+
+sunLight.castShadow = true;
+
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+
+sunLight.shadow.camera.left = -100;
+sunLight.shadow.camera.right = 100;
+sunLight.shadow.camera.top = 100;
+sunLight.shadow.camera.bottom = -100;
+
+scene.add(sunLight);
+
+
+/* =========================================================
+   SUN
+========================================================= */
+
+const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(16,24,24),
+    new THREE.MeshBasicMaterial({
+        color:0xffb45c
+    })
+);
+
+sun.position.set(
+    -110,
+    70,
+    -260
+);
+
+scene.add(sun);
+
+
+/* =========================================================
+   MATERIALS
+========================================================= */
+
+const bodyMat =
+    new THREE.MeshStandardMaterial({
+        color:0x15171a,
+        metalness:.85,
+        roughness:.24
+    });
+
+const bodyHighlight =
+    new THREE.MeshStandardMaterial({
+        color:0x25272b,
+        metalness:.8,
+        roughness:.2
+    });
+
+const blackMat =
+    new THREE.MeshStandardMaterial({
+        color:0x050607,
+        metalness:.35,
+        roughness:.28
+    });
+
+const glassMat =
+    new THREE.MeshStandardMaterial({
+        color:0x0b1722,
+        metalness:.25,
+        roughness:.1,
+        transparent:true,
+        opacity:.82
+    });
+
+const tireMat =
+    new THREE.MeshStandardMaterial({
+        color:0x030303,
+        roughness:.82,
+        metalness:.05
+    });
+
+const rimMat =
+    new THREE.MeshStandardMaterial({
+        color:0x8c8c8c,
+        metalness:.95,
+        roughness:.2
+    });
+
+const chromeMat =
+    new THREE.MeshStandardMaterial({
+        color:0xb8b8b8,
+        metalness:1,
+        roughness:.12
+    });
+
+
+/* =========================================================
+   BMW CAR
+========================================================= */
+
+const car = new THREE.Group();
+
+scene.add(car);
+
+car.position.y = .15;
+
+
+/* helper */
+
+function createBox(
+    w,h,d,
+    material,
+    x,y,z,
+    bevel=false
+){
+
+    let geo;
+
+    if(bevel){
+
+        geo = new THREE.BoxGeometry(
+            w,h,d,
+            3,2,5
+        );
+
+    }else{
+
+        geo = new THREE.BoxGeometry(
+            w,h,d
+        );
+    }
+
+    const mesh =
+        new THREE.Mesh(
+            geo,
+            material
+        );
+
+    mesh.position.set(
+        x,y,z
+    );
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    car.add(mesh);
+
+    return mesh;
+}
+
+
+/* lower chassis */
+
+createBox(
+    2.18,
+    .42,
+    4.55,
+    blackMat,
+    0,
+    .48,
+    0,
+    true
+);
+
+
+/* main body */
+
+createBox(
+    2.34,
+    .58,
+    4.65,
+    bodyMat,
+    0,
+    .75,
+    0,
+    true
+);
+
+
+/* hood */
+
+createBox(
+    2.20,
+    .20,
+    1.52,
+    bodyHighlight,
+    0,
+    1.00,
+    1.48,
+    true
+);
+
+
+/* roof */
+
+createBox(
+    1.72,
+    .50,
+    2.08,
+    bodyMat,
+    0,
+    1.30,
+    -.35,
+    true
+);
+
+
+/* windshield */
+
+const windshield = createBox(
+    1.57,
+    .55,
+    .72,
+    glassMat,
+    0,
+    1.34,
+    .20,
+    true
+);
+
+windshield.rotation.x = -.18;
+
+
+/* rear glass */
+
+const rearGlass = createBox(
+    1.55,
+    .48,
+    .72,
+    glassMat,
+    0,
+    1.32,
+    -1.0,
+    true
+);
+
+rearGlass.rotation.x = .20;
+
+
+/* trunk */
+
+createBox(
+    2.13,
+    .19,
+    .82,
+    bodyMat,
+    0,
+    .98,
+    -1.78,
+    true
+);
+
+
+/* front bumper */
+
+createBox(
+    2.30,
+    .32,
+    .32,
+    blackMat,
+    0,
+    .60,
+    2.25,
+    true
+);
+
+
+/* rear bumper */
+
+createBox(
+    2.28,
+    .30,
+    .34,
+    blackMat,
+    0,
+    .60,
+    -2.25,
+    true
+);
+
+
+/* =========================================================
+   BMW KIDNEY GRILLE
+========================================================= */
+
+function grille(x){
+
+    const g =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .31,
+                .31,
+                .07,
+                16
+            ),
+            blackMat
+        );
+
+    g.rotation.z = Math.PI/2;
+
+    g.position.set(
+        x,
+        .88,
+        2.34
+    );
+
+    car.add(g);
+
+}
+
+grille(-.36);
+grille(.36);
+
+
+/* grille frame */
+
+createBox(
+    1.05,
+    .34,
+    .06,
+    chromeMat,
+    0,
+    .88,
+    2.37,
+    true
+);
+
+
+/* =========================================================
+   HEADLIGHTS
+========================================================= */
+
+const headlightMat =
+    new THREE.MeshStandardMaterial({
+        color:0xffffff,
+        emissive:0xffffff,
+        emissiveIntensity:2.5,
+        metalness:.1,
+        roughness:.15
+    });
+
+const blueHead =
+    new THREE.MeshStandardMaterial({
+        color:0x9edcff,
+        emissive:0x2288ff,
+        emissiveIntensity:2
+    });
+
+function frontLight(x){
+
+    const light =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                .62,
+                .14,
+                .09
+            ),
+            headlightMat
+        );
+
+    light.position.set(
+        x,
+        .91,
+        2.36
+    );
+
+    car.add(light);
+
+
+    const strip =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                .42,
+                .035,
+                .02
+            ),
+            blueHead
+        );
+
+    strip.position.set(
+        x,
+        .96,
+        2.415
+    );
+
+    car.add(strip);
+}
+
+frontLight(-.78);
+frontLight(.78);
+
+
+/* =========================================================
+   TAILLIGHTS
+========================================================= */
+
+const tailMat =
+    new THREE.MeshStandardMaterial({
+        color:0xff1111,
+        emissive:0xff0000,
+        emissiveIntensity:1.8
+    });
+
+function rearLight(x){
+
+    const l =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                .68,
+                .14,
+                .08
+            ),
+            tailMat
+        );
+
+    l.position.set(
+        x,
+        .88,
+        -2.35
+    );
+
+    car.add(l);
+
+}
+
+rearLight(-.76);
+rearLight(.76);
+
+
+/* =========================================================
+   SIDE MIRRORS
+========================================================= */
+
+function mirror(x){
+
+    const m =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                .25,
+                .12,
+                .35
+            ),
+            blackMat
+        );
+
+    m.position.set(
+        x,
+        1.27,
+        .05
+    );
+
+    car.add(m);
+
+}
+
+mirror(-1.15);
+mirror(1.15);
+
+
+/* =========================================================
+   SIDE SKIRTS
+========================================================= */
+
+createBox(
+    .16,
+    .22,
+    3.15,
+    blackMat,
+    -1.16,
+    .55,
+    0,
+    true
+);
+
+createBox(
+    .16,
+    .22,
+    3.15,
+    blackMat,
+    1.16,
+    .55,
+    0,
+    true
+);
+
+
+/* =========================================================
+   WHEELS
+========================================================= */
+
+const wheels = [];
+
+function createWheel(x,z){
+
+    const group =
+        new THREE.Group();
+
+    group.position.set(
+        x,
+        .48,
+        z
+    );
+
+    car.add(group);
+
+    const tire =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .48,
+                .48,
+                .34,
+                24
+            ),
+            tireMat
+        );
+
+    tire.rotation.z =
+        Math.PI/2;
+
+    tire.castShadow = true;
+
+    group.add(tire);
+
+
+    const rim =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .30,
+                .30,
+                .36,
+                16
+            ),
+            rimMat
+        );
+
+    rim.rotation.z =
+        Math.PI/2;
+
+    group.add(rim);
+
+
+    const hub =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .10,
+                .10,
+                .38,
+                12
+            ),
+            chromeMat
+        );
+
+    hub.rotation.z =
+        Math.PI/2;
+
+    group.add(hub);
+
+
+    wheels.push(group);
+
+    return group;
+}
+
+const frontLeft =
+    createWheel(-1.20,1.55);
+
+const frontRight =
+    createWheel(1.20,1.55);
+
+createWheel(-1.20,-1.55);
+createWheel(1.20,-1.55);
+
+
+/* =========================================================
+   EXHAUSTS
+========================================================= */
+
+function exhaust(x){
+
+    const e =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .10,
+                .10,
+                .22,
+                12
+            ),
+            chromeMat
+        );
+
+    e.rotation.x =
+        Math.PI/2;
+
+    e.position.set(
+        x,
+        .48,
+        -2.39
+    );
+
+    car.add(e);
+}
+
+exhaust(-.58);
+exhaust(.58);
+
+
+/* =========================================================
+   ROAD SYSTEM
+========================================================= */
+
+const ROAD_WIDTH = 12;
+const SECTION_LENGTH = 90;
+const SECTION_COUNT = 8;
+
+const roadSections = [];
+
+
+/* road material */
+
+const roadMat =
+    new THREE.MeshStandardMaterial({
+        color:0x252628,
+        roughness:.96,
+        metalness:.02
+    });
+
+const shoulderMat =
+    new THREE.MeshStandardMaterial({
+        color:0x3d4931,
+        roughness:1
+    });
+
+const grassMat =
+    new THREE.MeshStandardMaterial({
+        color:0x28452b,
+        roughness:1
+    });
+
+
+/*
+    Instead of perfectly straight road sections,
+    each section has a slight curve.
+*/
+
+for(let i=0;i<SECTION_COUNT;i++){
+
+    const section =
+        new THREE.Group();
+
+    const road =
+        new THREE.Mesh(
+            new THREE.PlaneGeometry(
+                ROAD_WIDTH,
+                SECTION_LENGTH,
+                10,
+                20
+            ),
+            roadMat
+        );
+
+    road.rotation.x =
+        -Math.PI/2;
+
+    road.receiveShadow = true;
+
+    section.add(road);
+
+
+    const grass =
+        new THREE.Mesh(
+            new THREE.PlaneGeometry(
+                100,
+                SECTION_LENGTH
+            ),
+            grassMat
+        );
+
+    grass.rotation.x =
+        -Math.PI/2;
+
+    grass.position.y =
+        -.06;
+
+    grass.receiveShadow = true;
+
+    section.add(grass);
+
+
+    const leftShoulder =
+        new THREE.Mesh(
+            new THREE.PlaneGeometry(
+                1.4,
+                SECTION_LENGTH
+            ),
+            shoulderMat
+        );
+
+    leftShoulder.rotation.x =
+        -Math.PI/2;
+
+    leftShoulder.position.set(
+        -6.65,
+        .005,
+        0
+    );
+
+    section.add(leftShoulder);
+
+
+    const rightShoulder =
+        leftShoulder.clone();
+
+    rightShoulder.position.x =
+        6.65;
+
+    section.add(rightShoulder);
+
+
+    section.position.z =
+        -i * SECTION_LENGTH;
+
+    section.userData.curve =
+        Math.sin(i * .85) * .018;
+
+    scene.add(section);
+
+    roadSections.push(section);
+}
+
+
+/* =========================================================
+   ROAD MARKINGS
+========================================================= */
+
+const markings = [];
+
+const lineMat =
+    new THREE.MeshStandardMaterial({
+        color:0xf5f0d5,
+        roughness:.7
+    });
+
+
+for(let i=0;i<110;i++){
+
+    const mark =
+        new THREE.Mesh(
+            new THREE.PlaneGeometry(
+                .16,
+                4.5
+            ),
+            lineMat
+        );
+
+    mark.rotation.x =
+        -Math.PI/2;
+
+    mark.position.set(
+        0,
+        .025,
+        -i*7
+    );
+
+    scene.add(mark);
+
+    markings.push(mark);
+}
+
+
+/* edge lines */
+
+const edgeLines = [];
+
+for(let i=0;i<70;i++){
+
+    [-5.55,5.55].forEach(x=>{
+
+        const line =
+            new THREE.Mesh(
+                new THREE.PlaneGeometry(
+                    .10,
+                    8
+                ),
+                lineMat
+            );
+
+        line.rotation.x =
+            -Math.PI/2;
+
+        line.position.set(
+            x,
+            .028,
+            -i*10
+        );
+
+        scene.add(line);
+
+        edgeLines.push(line);
+
+    });
+}
+
+
+/* =========================================================
+   MOUNTAINS
+========================================================= */
+
+const mountainMat =
+    new THREE.MeshStandardMaterial({
+        color:0x303d3b,
+        roughness:1
+    });
+
+const mountains = [];
+
+function createMountain(x,z,scale){
+
+    const mountain =
+        new THREE.Mesh(
+            new THREE.ConeGeometry(
+                20,
+                42,
+                7
+            ),
+            mountainMat
+        );
+
+    mountain.position.set(
+        x,
+        17,
+        z
+    );
+
+    mountain.scale.set(
+        scale,
+        scale,
+        scale
+    );
+
+    mountain.rotation.y =
+        Math.random()*Math.PI;
+
+    mountain.castShadow = true;
+
+    scene.add(mountain);
+
+    mountains.push(mountain);
+}
+
+createMountain(-60,-80,1.4);
+createMountain(65,-110,1.8);
+createMountain(-75,-190,2);
+createMountain(75,-260,1.7);
+createMountain(-60,-340,2.2);
+createMountain(70,-420,1.8);
+
+
+/* =========================================================
+   TREES
+========================================================= */
+
+const trees = [];
+
+function createTree(x,z){
+
+    const group =
+        new THREE.Group();
+
+    const trunk =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .18,
+                .30,
+                2.5,
+                7
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0x533823,
+                roughness:1
+            })
+        );
+
+    trunk.position.y =
+        1.25;
+
+    trunk.castShadow = true;
+
+    group.add(trunk);
+
+
+    const leaves =
+        new THREE.Mesh(
+            new THREE.ConeGeometry(
+                1.7,
+                4.8,
+                7
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0x173b20,
+                roughness:1
+            })
+        );
+
+    leaves.position.y =
+        4;
+
+    leaves.castShadow = true;
+
+    group.add(leaves);
+
+
+    group.position.set(
+        x,
+        0,
+        z
+    );
+
+    scene.add(group);
+
+    trees.push(group);
+}
+
+
+for(let i=0;i<90;i++){
+
+    const side =
+        Math.random()<.5 ? -1 : 1;
+
+    createTree(
+        side * (10 + Math.random()*30),
+        -Math.random()*600
+    );
+}
+
+
+/* =========================================================
+   ROADSIDE POSTS
+========================================================= */
+
+const posts = [];
+
+function createPost(x,z){
+
+    const post =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                .12,
+                1.2,
+                .12
+            ),
+            new THREE.MeshStandardMaterial({
+                color:0xe5e0ce,
+                roughness:.8
+            })
+        );
+
+    post.position.set(
+        x,
+        .6,
+        z
+    );
+
+    post.castShadow = true;
+
+    scene.add(post);
+
+    posts.push(post);
+}
+
+for(let i=0;i<80;i++){
+
+    const z =
+        -i*12;
+
+    createPost(-7.2,z);
+    createPost(7.2,z);
+}
+
+
+/* =========================================================
+   CONTROLS
+========================================================= */
+
+const keys = {};
+
+window.addEventListener(
+    "keydown",
+    e=>{
+        keys[e.key.toLowerCase()] = true;
+    }
+);
+
+window.addEventListener(
+    "keyup",
+    e=>{
+        keys[e.key.toLowerCase()] = false;
+    }
+);
+
+
+/* mobile */
+
+function bindTouch(id,key){
+
+    const el =
+        document.getElementById(id);
+
+    const down = e=>{
+        e.preventDefault();
+        keys[key]=true;
+    };
+
+    const up = e=>{
+        e.preventDefault();
+        keys[key]=false;
+    };
+
+    el.addEventListener(
+        "touchstart",
+        down,
+        {passive:false}
+    );
+
+    el.addEventListener(
+        "touchend",
+        up,
+        {passive:false}
+    );
+
+    el.addEventListener(
+        "mousedown",
+        down
+    );
+
+    el.addEventListener(
+        "mouseup",
+        up
+    );
+
+    el.addEventListener(
+        "mouseleave",
+        up
+    );
+}
+
+bindTouch("leftBtn","a");
+bindTouch("rightBtn","d");
+bindTouch("gasBtn","w");
+bindTouch("brakeBtn","s");
+
+
+/* =========================================================
+   PHYSICS
+========================================================= */
+
+let speed = 0;
+let distance = 0;
+
+const MAX_SPEED = 3.15;
+const ACCELERATION = .023;
+const BRAKE = .065;
+const FRICTION = .985;
+const STEERING = .065;
+
+let roadCurve = 0;
+let targetCurve = 0;
+
+
+/* =========================================================
+   ANIMATION
+========================================================= */
+
+const clock =
+    new THREE.Clock();
+
+function animate(){
+
+    requestAnimationFrame(animate);
+
+    const delta =
+        Math.min(
+            clock.getDelta(),
+            .035
+        );
+
+
+    /* acceleration */
+
+    if(keys.w || keys.arrowup){
+
+        speed +=
+            ACCELERATION;
+
+    }else if(keys.s || keys.arrowdown){
+
+        speed -=
+            BRAKE;
+
+    }else{
+
+        speed *=
+            FRICTION;
+
+    }
+
+
+    speed =
+        THREE.MathUtils.clamp(
+            speed,
+            0,
+            MAX_SPEED
+        );
+
+
+    /* steering */
+
+    let steering = 0;
+
+    if(keys.a || keys.arrowleft)
+        steering = -1;
+
+    if(keys.d || keys.arrowright)
+        steering = 1;
+
+
+    if(speed>.05){
+
+        car.position.x +=
+            steering *
+            STEERING *
+            (speed/MAX_SPEED);
+
+
+        car.rotation.z +=
+            (
+                -steering*.045 -
+                car.rotation.z
+            )*.12;
+
+
+        car.rotation.y +=
+            (
+                -steering*.11 -
+                car.rotation.y
+            )*.08;
+
+    }else{
+
+        car.rotation.z *= .9;
+        car.rotation.y *= .9;
+
+    }
+
+
+    car.position.x =
+        THREE.MathUtils.clamp(
+            car.position.x,
+            -4.8,
+            4.8
+        );
+
+
+    /* front wheel steering */
+
+    frontLeft.rotation.y =
+        steering*.28;
+
+    frontRight.rotation.y =
+        steering*.28;
+
+
+    /* wheel rotation */
+
+    wheels.forEach(w=>{
+
+        w.children[0].rotation.x +=
+            speed*.7;
+
+        w.children[1].rotation.x +=
+            speed*.7;
+
+    });
+
+
+    /* =====================================================
+       ROAD CURVATURE
+    ===================================================== */
+
+    targetCurve =
+        Math.sin(distance*.13)*.65 +
+        Math.sin(distance*.041)*.9;
+
+    roadCurve +=
+        (targetCurve-roadCurve)*.008;
+
+
+    /* move road */
+
+    roadSections.forEach(
+        section=>{
+
+            section.position.z +=
+                speed;
+
+            section.position.x +=
+                roadCurve*.0025;
+
+            section.rotation.y =
+                roadCurve*.018;
+
+            if(
+                section.position.z >
+                SECTION_LENGTH
+            ){
+
+                section.position.z -=
+                    SECTION_LENGTH *
+                    SECTION_COUNT;
+
+            }
+
+        }
+    );
+
+
+    /* center markings */
+
+    markings.forEach(mark=>{
+
+        mark.position.z +=
+            speed;
+
+        mark.position.x =
+            roadCurve *
+            (-mark.position.z*.008);
+
+        if(mark.position.z>25){
+
+            mark.position.z -=
+                770;
+
+        }
+
+    });
+
+
+    /* edge markings */
+
+    edgeLines.forEach(line=>{
+
+        line.position.z +=
+            speed;
+
+        if(line.position.z>30){
+
+            line.position.z -=
+                700;
+
+        }
+
+    });
+
+
+    /* trees */
+
+    trees.forEach(tree=>{
+
+        tree.position.z +=
+            speed;
+
+        if(tree.position.z>35){
+
+            tree.position.z -=
+                650;
+
+            const side =
+                Math.random()<.5?-1:1;
+
+            tree.position.x =
+                side *
+                (10+Math.random()*30);
+
+        }
+
+    });
+
+
+    /* roadside posts */
+
+    posts.forEach(post=>{
+
+        post.position.z +=
+            speed;
+
+        if(post.position.z>30){
+
+            post.position.z -=
+                960;
+
+        }
+
+    });
+
+
+    /* mountains */
+
+    mountains.forEach(m=>{
+
+        m.position.z +=
+            speed*.22;
+
+        if(m.position.z>80){
+
+            m.position.z -=
+                650;
+
+        }
+
+    });
+
+
+    /* =====================================================
+       CAMERA
+    ===================================================== */
+
+    const targetCameraX =
+        car.position.x*.38;
+
+    camera.position.x +=
+        (
+            targetCameraX -
+            camera.position.x
+        )*.06;
+
+
+    camera.position.y =
+        3.25 +
+        speed*.13;
+
+
+    camera.position.z =
+        8.6 -
+        speed*.18;
+
+
+    const targetFOV =
+        62 +
+        (speed/MAX_SPEED)*10;
+
+
+    camera.fov +=
+        (
+            targetFOV -
+            camera.fov
+        )*.05;
+
+
+    camera.updateProjectionMatrix();
+
+
+    camera.lookAt(
+        car.position.x +
+        roadCurve*.12,
+        .85,
+        -26
+    );
+
+
+    /* =====================================================
+       HUD
+    ===================================================== */
+
+    distance +=
+        speed*.00062;
+
+    const kmh =
+        Math.round(
+            (speed/MAX_SPEED)*250
+        );
+
+    document.getElementById(
+        "speed"
+    ).textContent = kmh;
+
+    document.getElementById(
+        "distance"
+    ).textContent =
+        distance.toFixed(2);
+
+
+    /* render */
+
+    renderer.render(
+        scene,
+        camera
+    );
+}
+
+
+/* =========================================================
+   RESIZE
+========================================================= */
+
+window.addEventListener(
+    "resize",
+    ()=>{
+
+        camera.aspect =
+            innerWidth/innerHeight;
+
+        camera.updateProjectionMatrix();
+
+        renderer.setSize(
+            innerWidth,
+            innerHeight
+        );
+
+        renderer.setPixelRatio(
+            Math.min(
+                devicePixelRatio,
+                1.7
+            )
+        );
+
+    }
+);
+
+
+/* =========================================================
+   START
+========================================================= */
+
+animate();
+
+</script>
+
+</body>
+</html>
